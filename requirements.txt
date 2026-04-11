@@ -1,0 +1,9 @@
+python-telegram-bot==22.7
+anthropic
+aiosqlite
+python-dotenv
+pytz
+tavily-python
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2

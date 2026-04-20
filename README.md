@@ -1,19 +1,18 @@
 # AI Personal Assistant
 
-A personal AI assistant that runs on Telegram. Claude (claude-sonnet-4-6) is the reasoning brain, using tool-calling to interact with web search, a persistent memory store, Google Calendar, Gmail, and Google Tasks.
+A self-hosted AI assistant that runs on Telegram. Claude (claude-sonnet-4-6) is the reasoning brain, using tool-calling to interact with Google Calendar, Gmail, Google Tasks, web search, and a persistent memory store.
 
 ---
 
 ## Features
 
-| Phase | Feature | Status |
-|-------|---------|--------|
-| 1 | Telegram chatbot with conversation history | ✅ Done |
-| 2 | Persistent memory (save/recall facts) | ✅ Done |
-| 3 | Web search via Tavily | ✅ Done |
-| 4 | Google Calendar | 🔜 Next |
-| 5 | Gmail + Google Tasks | 🔜 Planned |
-| 6 | Polish & user commands | 🔜 Planned |
+- **Conversational memory** — remembers facts across sessions (SQLite)
+- **Web search** — via Tavily, used automatically for current events
+- **Google Calendar** — read and create events by chatting
+- **Gmail** — search, read, send emails, and create drafts
+- **Google Tasks** — manage your task list
+- **Morning briefing** — `/brief` gives you calendar + tasks + unread email count
+- **Trial signup automation** — `scripts/trial_signup.py` automates account registration flows via HTTP (no browser required)
 
 ---
 
@@ -22,11 +21,11 @@ A personal AI assistant that runs on Telegram. Claude (claude-sonnet-4-6) is the
 ### 1. Clone & install
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/AviramPiletzki/ai-assistant.git
 cd ai-assistant
 python -m venv .venv
-.venv\Scripts\activate       # Windows
-# source .venv/bin/activate  # macOS/Linux
+.venv\Scripts\activate        # Windows
+# source .venv/bin/activate   # macOS/Linux
 pip install -r requirements.txt
 ```
 
@@ -40,30 +39,31 @@ copy .env.example .env   # Windows
 Fill in `.env`:
 
 ```env
-TELEGRAM_BOT_TOKEN=...   # from @BotFather on Telegram
-ANTHROPIC_API_KEY=...    # from console.anthropic.com
-TAVILY_API_KEY=...       # from app.tavily.com (free tier available)
+TELEGRAM_BOT_TOKEN=...        # from @BotFather on Telegram
+ANTHROPIC_API_KEY=...         # from console.anthropic.com
+TAVILY_API_KEY=...            # from app.tavily.com (free tier available)
 USER_NAME=YourName
 USER_TIMEZONE=Asia/Jerusalem  # any pytz timezone string
 ```
 
-### 3. Run
+### 3. Google OAuth (first run only)
 
 ```bash
 python main.py
 ```
 
-The first time you add Google integrations, the bot will open your browser for OAuth consent. After that, `credentials/google_token.json` is reused automatically.
+The first run opens your browser for Google consent (Calendar + Gmail + Tasks). After that, `credentials/google_token.json` is reused automatically.
 
 ### 4. Talk to the bot
 
-Find your bot on Telegram and start chatting. Available commands:
+Find your bot on Telegram and start chatting.
 
 | Command | Description |
 |---------|-------------|
 | `/start` | Introduction and usage |
 | `/help` | List capabilities |
 | `/clear` | Reset conversation history |
+| `/brief` | Morning briefing: calendar + tasks + unread emails |
 
 ---
 
@@ -82,127 +82,121 @@ User message
     → save updated history
 ```
 
-This loop is what makes Claude "agentic" — it keeps running until Claude decides it has a final answer, which may involve chaining multiple tool calls.
+Claude keeps running until it has a final answer, which may involve chaining multiple tool calls.
 
 ### Memory
 
-Facts are stored per-user in SQLite (`data/assistant.db`). Claude decides when to save or look things up. You can also ask it directly:
+Facts are stored per-user in SQLite (`data/assistant.db`). Claude decides when to save or recall things. You can also ask directly:
 
 - *"Remember that my wife's name is Sarah"*
 - *"What do you know about me?"*
-- *"Forget my job title"* ← not yet implemented — coming in Phase 6
+- *"Forget my job title"*
 
 ### Web Search
 
-Powered by [Tavily](https://tavily.com). Claude uses it automatically for questions about current events, news, weather, or anything that may have changed recently.
+Powered by [Tavily](https://tavily.com). Used automatically for questions about current events, news, or anything time-sensitive.
 
 ---
 
-## Developer Guide
-
-### Project structure
+## Project Structure
 
 ```
 ai-assistant/
 ├── main.py                  # Entry point — wires Telegram + DB init
 ├── agent/
 │   ├── claude_client.py     # Tool-use loop (run_agent)
-│   ├── tool_registry.py     # All tool schemas + dispatcher ← edit this to add tools
+│   ├── tool_registry.py     # All tool schemas + dispatcher
 │   └── system_prompt.py     # Dynamic system prompt (rebuilt each request)
 ├── bot/
-│   ├── telegram_handler.py  # Telegram handlers → calls run_agent
-│   └── conversation.py      # Load/save/clear per-user history in SQLite
+│   ├── telegram_handler.py  # Telegram command/message handlers
+│   └── conversation.py      # Per-user history in SQLite
 ├── tools/
-│   ├── memory_tool.py       # save_memory, recall_memory, list_memories
-│   └── search_tool.py       # web_search via Tavily
-├── storage/
-│   └── database.py          # SQLite schema + DB_PATH (data/assistant.db)
+│   ├── memory_tool.py       # save_memory, recall_memory, delete_memory
+│   ├── search_tool.py       # web_search via Tavily
+│   ├── calendar_tool.py     # Google Calendar
+│   ├── gmail_tool.py        # Gmail search + read
+│   └── tasks_tool.py        # Google Tasks
+├── scripts/
+│   └── trial_signup.py      # Account registration automation (pure HTTP, no browser)
 ├── auth/
-│   └── google_auth.py       # (Phase 4) shared Google OAuth credentials
-└── credentials/             # google_token.json lives here (git-ignored)
+│   └── google_auth.py       # Shared Google OAuth credentials
+├── storage/
+│   └── database.py          # SQLite schema
+└── credentials/             # google_token.json (git-ignored)
 ```
 
-### Adding a new tool
+---
 
-1. Create `tools/your_tool.py` with one or more `async def` functions
-2. Open `agent/tool_registry.py` and:
-   - Import your functions at the top
-   - Add a JSON schema entry to `TOOL_DEFINITIONS`
+## Adding a New Tool
+
+1. Create `tools/your_tool.py` with an `async def` function returning `str`
+2. Open `agent/tool_registry.py`:
+   - Import your function
+   - Add a JSON schema to `TOOL_DEFINITIONS`
    - Add a dispatch case in `dispatch()`
-
-Example skeleton:
 
 ```python
 # tools/your_tool.py
 async def do_something(user_id: int, param: str) -> str:
-    # ... implementation
-    return "result string"
+    return "result"
 ```
 
 ```python
 # agent/tool_registry.py
 
-# 1. Import
 from tools.your_tool import do_something
 
-# 2. Add to TOOL_DEFINITIONS
+# Add to TOOL_DEFINITIONS:
 {
     "name": "do_something",
-    "description": "What this tool does and when Claude should use it.",
+    "description": "What this does and when to use it.",
     "input_schema": {
         "type": "object",
-        "properties": {
-            "param": {"type": "string", "description": "..."},
-        },
+        "properties": {"param": {"type": "string"}},
         "required": ["param"],
     },
 },
 
-# 3. Add to dispatch()
+# Add to dispatch():
 if tool_name == "do_something":
     return await do_something(user_id, tool_input["param"])
 ```
 
-### Key constraints
+---
 
-- **All tool handlers must be `async def`** — the whole stack (Telegram, Anthropic SDK, SQLite) is async.
-- `user_id` is always passed to `dispatch()` — use it to scope any per-user data.
-- The system prompt is rebuilt on every request (never stored) — put per-user personalization there by reading from the DB if needed.
-- Conversation history is trimmed to the last 40 messages on each save.
+## Environment Variables
 
-### Environment variables
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `TELEGRAM_BOT_TOKEN` | Yes | — | From @BotFather |
-| `ANTHROPIC_API_KEY` | Yes | — | From console.anthropic.com |
-| `TAVILY_API_KEY` | Phase 3+ | — | From app.tavily.com |
-| `USER_NAME` | No | `there` | Used in system prompt greeting |
-| `USER_TIMEZONE` | No | `UTC` | pytz timezone, e.g. `Asia/Jerusalem` |
-| `LOG_LEVEL` | No | `INFO` | Python logging level |
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `TELEGRAM_BOT_TOKEN` | Yes | From @BotFather |
+| `ANTHROPIC_API_KEY` | Yes | From console.anthropic.com |
+| `TAVILY_API_KEY` | No | From app.tavily.com — enables web search |
+| `USER_NAME` | No | Used in system prompt greeting (default: `there`) |
+| `USER_TIMEZONE` | No | pytz timezone string (default: `UTC`) |
+| `LOG_LEVEL` | No | Python logging level (default: `INFO`) |
+| `TRIAL_EMAIL_LOCAL` | No | Email prefix for trial signup script |
+| `TRIAL_EMAIL_DOMAIN` | No | Email domain (default: `gmail.com`) |
+| `TRIAL_PASSWORD` | No | Password for trial accounts |
+| `TRIAL_FIRST_NAME` | No | First name for trial signup |
+| `TRIAL_LAST_NAME` | No | Last name for trial signup |
+| `TRIAL_USERNAME_PREFIX` | No | Username prefix (default: `embyai`) |
 
 ---
 
-## For Newcomers
+## Development
 
-### What is this project?
+```bash
+pip install -r requirements-dev.txt
+make test      # run tests
+make lint      # ruff check
+make format    # ruff format
+```
 
-This is a personal AI assistant you control entirely — your data stays on your machine (SQLite), you use your own API keys, and you can extend it however you like.
+---
 
-### What do I need to know?
+## Requirements
 
-- **Python basics** — the codebase uses `async/await` throughout. If you haven't used async Python before, the key idea is: use `async def` for functions that wait on I/O (network, database), and `await` when calling them.
-- **No framework magic** — there's no web server, no ORM. Just a Telegram polling loop, direct SQLite queries, and direct Anthropic API calls.
-
-### How does Claude use tools?
-
-When you send a message, Claude receives the conversation history plus a list of tool "schemas" (JSON descriptions of what tools exist and what they do). Claude decides whether to respond directly or call a tool. If it calls a tool, the code runs it and feeds the result back to Claude, which then decides what to do next. This loop repeats until Claude gives a final answer.
-
-You never need to tell Claude "use web search" — it figures out when to use it based on the tool descriptions.
-
-### What should I build first?
-
-The lowest-effort, highest-value next steps:
-1. **Google Calendar (Phase 4)** — ask the bot what's on your schedule
-2. **A `delete_memory` tool** — so the bot can forget things you tell it to
-3. **A daily briefing command** — `/brief` that runs search + calendar + tasks at once
+- Python 3.11+
+- A Telegram bot token (free, from @BotFather)
+- An Anthropic API key
+- A Google Cloud project with Calendar, Gmail, and Tasks APIs enabled (for Google integrations)

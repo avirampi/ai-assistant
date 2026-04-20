@@ -10,7 +10,9 @@
       "WebFetch(domain:getpushtoprod.substack.com)",
       "WebFetch(domain:claudetemplate.com)",
       "Read(//c/Users/avira/.claude//**)",
-      "Read(//c/Users/avira/.claude/**)"
+      "Read(//c/Users/avira/.claude/**)",
+      "Read(//c/Users/avira/**)",
+      "Bash(.venv/Scripts/python)"
     ]
   }
 }

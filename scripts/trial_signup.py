@@ -19,6 +19,7 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import re
 import sys
 from datetime import date
@@ -26,10 +27,13 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import httpx
+from dotenv import load_dotenv
 
 # --- Standalone import bootstrap ---
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
+
+load_dotenv(PROJECT_ROOT / ".env")
 
 from auth.google_auth import get_google_credentials
 from tools.gmail_tool import search_emails, read_email
@@ -44,11 +48,12 @@ BASE_API = "https://emby.embyiltv.io/api"
 
 COUNTER_FILE = PROJECT_ROOT / "data" / "trial_counter.json"
 
-PASSWORD = "Aviram1208!"
-FIRST_NAME = "אבירם"
-LAST_NAME = "פילצקי"
-EMAIL_DOMAIN = "gmail.com"
-EMAIL_LOCAL = "avirampi+emby"
+PASSWORD = os.environ["TRIAL_PASSWORD"]
+FIRST_NAME = os.environ["TRIAL_FIRST_NAME"]
+LAST_NAME = os.environ["TRIAL_LAST_NAME"]
+EMAIL_DOMAIN = os.getenv("TRIAL_EMAIL_DOMAIN", "gmail.com")
+EMAIL_LOCAL = os.environ["TRIAL_EMAIL_LOCAL"]
+USERNAME_PREFIX = os.getenv("TRIAL_USERNAME_PREFIX", "embyai")
 
 CONFIRMATION_SENDER = "noreply@embyiltv.io"
 CONFIRMATION_SUBJECT = "אישור הרשמה"
@@ -88,7 +93,7 @@ def write_counter(n: int) -> None:
 def build_identity(n: int) -> dict:
     return {
         "email": f"{EMAIL_LOCAL}{n}@{EMAIL_DOMAIN}",
-        "username": f"embyai{n}",
+        "username": f"{USERNAME_PREFIX}{n}",
         "password": PASSWORD,
         "first_name": FIRST_NAME,
         "last_name": LAST_NAME,

@@ -1,8 +1,26 @@
+# Secrets & credentials
 .env
 credentials/
+
+# Logs
+*.log
+bot.log
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Runtime data
+data/
+signup_page.html
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
 .venv/
 venv/
 *.db
 *.sqlite
+
+# Pytest
+.pytest_cache/

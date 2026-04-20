@@ -1,11 +1,12 @@
 import logging
+import os
 import json
 from pathlib import Path
 from telegram import Update
 from telegram.ext import ContextTypes
 from bot.conversation import load_history, save_history, clear_history
 from agent.claude_client import run_agent
-from scripts.trial_signup import run_trial, read_counter
+from scripts.trial_signup import run_trial, read_counter, build_identity
 
 logger = logging.getLogger(__name__)
 
@@ -108,18 +109,16 @@ async def counter(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Show current counter and test info."""
     try:
         n = read_counter()
-        email = f"avirampi+emby{n}@gmail.com"
-        username = f"embyai{n}"
-        password = "Aviram1208!"
+        identity = build_identity(n)
 
         msg = (
             f"📊 **Counter Status**\n\n"
             f"Current N: `{n}`\n"
             f"Next N: `{n + 1}`\n\n"
             f"**Current Test Credentials:**\n"
-            f"Email: `{email}`\n"
-            f"Username: `{username}`\n"
-            f"Password: `{password}`\n\n"
+            f"Email: `{identity['email']}`\n"
+            f"Username: `{identity['username']}`\n"
+            f"Password: `{identity['password']}`\n\n"
             f"Run `/embyil` to execute registration with these credentials."
         )
         await update.message.reply_text(msg, parse_mode="Markdown")

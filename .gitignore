@@ -4,14 +4,17 @@ credentials/
 
 # Logs
 *.log
-bot.log
+logs/
 
 # Local Claude Code settings
 .claude/settings.local.json
 
 # Runtime data
 data/
-signup_page.html
+
+# Go build artifacts
+*.exe
+*.exe~
 
 # Python
 __pycache__/
@@ -21,6 +24,8 @@ __pycache__/
 venv/
 *.db
 *.sqlite
+.ruff_cache/
 
 # Pytest
 .pytest_cache/
+

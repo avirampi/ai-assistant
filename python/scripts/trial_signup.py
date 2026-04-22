@@ -22,21 +22,23 @@ import logging
 import os
 import re
 import sys
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Callable, Optional
 
 import httpx
 from dotenv import load_dotenv
 
 # --- Standalone import bootstrap ---
-PROJECT_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
+# python/scripts/trial_signup.py → parent = python/scripts, parent.parent = python/
+PYTHON_ROOT = Path(__file__).parent.parent          # python/
+REPO_ROOT   = PYTHON_ROOT.parent                    # repo root (for .env, data/)
+sys.path.insert(0, str(PYTHON_ROOT))                # makes `auth`, `tools`, `scripts` importable
 
-load_dotenv(PROJECT_ROOT / ".env")
+load_dotenv(REPO_ROOT / ".env")
 
-from auth.google_auth import get_google_credentials
-from tools.gmail_tool import search_emails, read_email
+from auth.google_auth import get_google_credentials  # noqa: E402
+from tools.gmail_tool import read_email, search_emails  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -46,14 +48,19 @@ logger = logging.getLogger(__name__)
 
 BASE_API = "https://emby.embyiltv.io/api"
 
-COUNTER_FILE = PROJECT_ROOT / "data" / "trial_counter.json"
+COUNTER_FILE = REPO_ROOT / "data" / "trial_counter.json"
 
-PASSWORD = os.environ["TRIAL_PASSWORD"]
-FIRST_NAME = os.environ["TRIAL_FIRST_NAME"]
-LAST_NAME = os.environ["TRIAL_LAST_NAME"]
-EMAIL_DOMAIN = os.getenv("TRIAL_EMAIL_DOMAIN", "gmail.com")
-EMAIL_LOCAL = os.environ["TRIAL_EMAIL_LOCAL"]
-USERNAME_PREFIX = os.getenv("TRIAL_USERNAME_PREFIX", "embyai")
+# Read at call time so that importing this module doesn't require these vars to be set.
+# KeyError is raised only when build_identity() or run_trial() is actually called.
+def _cfg() -> dict:
+    return {
+        "password": os.environ["TRIAL_PASSWORD"],
+        "first_name": os.environ["TRIAL_FIRST_NAME"],
+        "last_name": os.environ["TRIAL_LAST_NAME"],
+        "email_domain": os.getenv("TRIAL_EMAIL_DOMAIN", "gmail.com"),
+        "email_local": os.environ["TRIAL_EMAIL_LOCAL"],
+        "username_prefix": os.getenv("TRIAL_USERNAME_PREFIX", "embyai"),
+    }
 
 CONFIRMATION_SENDER = "noreply@embyiltv.io"
 CONFIRMATION_SUBJECT = "אישור הרשמה"
@@ -91,12 +98,13 @@ def write_counter(n: int) -> None:
 
 
 def build_identity(n: int) -> dict:
+    cfg = _cfg()
     return {
-        "email": f"{EMAIL_LOCAL}{n}@{EMAIL_DOMAIN}",
-        "username": f"{USERNAME_PREFIX}{n}",
-        "password": PASSWORD,
-        "first_name": FIRST_NAME,
-        "last_name": LAST_NAME,
+        "email": f"{cfg['email_local']}{n}@{cfg['email_domain']}",
+        "username": f"{cfg['username_prefix']}{n}",
+        "password": cfg["password"],
+        "first_name": cfg["first_name"],
+        "last_name": cfg["last_name"],
     }
 
 
@@ -221,6 +229,7 @@ async def extract_confirmation_token(message_id: str) -> str:
     Link format: https://client.embyiltv.io/confirmation-token/<uuid>
     """
     import base64
+
     from googleapiclient.discovery import build
 
     creds = get_google_credentials()
@@ -258,7 +267,7 @@ async def extract_confirmation_token(message_id: str) -> str:
 
 
 async def run_trial(
-    status_callback: Optional[Callable[[str], asyncio.coroutine]] = None,
+    status_callback: Callable[[str], asyncio.coroutine] | None = None,
     timeout_sec: int = 180,
 ) -> dict:
     """
@@ -299,10 +308,13 @@ async def run_trial(
         await status_callback("[auth] Google credentials ready.")
         logger.info("Google credentials ready.")
     except Exception as e:
-        raise RuntimeError(f"Failed to initialize Google credentials: {e}")
+        raise RuntimeError(f"Failed to initialize Google credentials: {e}") from e
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        ),
         "Origin": "https://client.embyiltv.io",
         "Referer": "https://client.embyiltv.io/sign-up",
         "Content-Type": "application/json",

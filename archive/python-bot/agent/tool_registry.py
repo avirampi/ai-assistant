@@ -10,6 +10,16 @@ from __future__ import annotations
 
 from tools.memory_tool import save_memory, recall_memory, list_memories, delete_memory
 from tools.search_tool import web_search
+from tools.go_bridge import (
+    delete_memory_via_go,
+    go_memory_enabled,
+    go_services_enabled,
+    go_web_search_enabled,
+    list_memories_via_go,
+    recall_memory_via_go,
+    save_memory_via_go,
+    web_search_via_go,
+)
 from tools.calendar_tool import get_upcoming_events, create_event, update_event, delete_event
 from tools.gmail_tool import search_emails, read_email, send_email, create_draft
 from tools.tasks_tool import get_tasks, create_task, complete_task, delete_task
@@ -310,11 +320,30 @@ async def dispatch(tool_name: str, tool_input: dict, user_id: int) -> str:
     if tool_name == "delete_task":
         return await delete_task(tool_input["task_id"])
     if tool_name == "web_search":
+        if go_services_enabled() and go_web_search_enabled():
+            try:
+                return await web_search_via_go(
+                    tool_input["query"],
+                    tool_input.get("max_results", 5),
+                )
+            except RuntimeError:
+                # Fail open to Python implementation for safe rollback.
+                pass
         return await web_search(
             tool_input["query"],
             tool_input.get("max_results", 5),
         )
     if tool_name == "save_memory":
+        if go_services_enabled() and go_memory_enabled():
+            try:
+                return await save_memory_via_go(
+                    user_id,
+                    tool_input["key"],
+                    tool_input["value"],
+                    tool_input.get("category", "general"),
+                )
+            except RuntimeError:
+                pass
         return await save_memory(
             user_id,
             tool_input["key"],
@@ -322,10 +351,25 @@ async def dispatch(tool_name: str, tool_input: dict, user_id: int) -> str:
             tool_input.get("category", "general"),
         )
     if tool_name == "recall_memory":
+        if go_services_enabled() and go_memory_enabled():
+            try:
+                return await recall_memory_via_go(user_id, tool_input["query"])
+            except RuntimeError:
+                pass
         return await recall_memory(user_id, tool_input["query"])
     if tool_name == "delete_memory":
+        if go_services_enabled() and go_memory_enabled():
+            try:
+                return await delete_memory_via_go(user_id, tool_input["key"])
+            except RuntimeError:
+                pass
         return await delete_memory(user_id, tool_input["key"])
     if tool_name == "list_memories":
+        if go_services_enabled() and go_memory_enabled():
+            try:
+                return await list_memories_via_go(user_id, tool_input.get("category"))
+            except RuntimeError:
+                pass
         return await list_memories(user_id, tool_input.get("category"))
 
     return f"Tool '{tool_name}' is not yet implemented."

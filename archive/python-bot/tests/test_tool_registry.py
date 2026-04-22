@@ -31,6 +31,29 @@ async def test_dispatch_web_search_custom_max():
 
 
 @pytest.mark.asyncio
+async def test_dispatch_web_search_go_enabled(monkeypatch):
+    monkeypatch.setenv("GO_SERVICES_ENABLED", "true")
+    monkeypatch.setenv("GO_WEB_SEARCH_ENABLED", "true")
+    with patch("agent.tool_registry.web_search_via_go", new=AsyncMock(return_value="go-results")) as go_mock:
+        with patch("agent.tool_registry.web_search", new=AsyncMock(return_value="py-results")) as py_mock:
+            result = await _dispatch("web_search", {"query": "test"})
+            go_mock.assert_called_once_with("test", 5)
+            py_mock.assert_not_called()
+            assert result == "go-results"
+
+
+@pytest.mark.asyncio
+async def test_dispatch_web_search_go_fallback(monkeypatch):
+    monkeypatch.setenv("GO_SERVICES_ENABLED", "true")
+    monkeypatch.setenv("GO_WEB_SEARCH_ENABLED", "true")
+    with patch("agent.tool_registry.web_search_via_go", new=AsyncMock(side_effect=RuntimeError("down"))):
+        with patch("agent.tool_registry.web_search", new=AsyncMock(return_value="py-results")) as py_mock:
+            result = await _dispatch("web_search", {"query": "test"})
+            py_mock.assert_called_once_with("test", 5)
+            assert result == "py-results"
+
+
+@pytest.mark.asyncio
 async def test_dispatch_save_memory():
     with patch("agent.tool_registry.save_memory", new=AsyncMock(return_value="Saved")) as mock:
         result = await _dispatch("save_memory", {"key": "k", "value": "v", "category": "personal"})
@@ -43,6 +66,29 @@ async def test_dispatch_save_memory_default_category():
     with patch("agent.tool_registry.save_memory", new=AsyncMock(return_value="Saved")) as mock:
         await _dispatch("save_memory", {"key": "k", "value": "v"})
         mock.assert_called_once_with(USER_ID, "k", "v", "general")
+
+
+@pytest.mark.asyncio
+async def test_dispatch_memory_go_enabled(monkeypatch):
+    monkeypatch.setenv("GO_SERVICES_ENABLED", "true")
+    monkeypatch.setenv("GO_MEMORY_ENABLED", "true")
+    with patch("agent.tool_registry.save_memory_via_go", new=AsyncMock(return_value="go-saved")) as go_mock:
+        with patch("agent.tool_registry.save_memory", new=AsyncMock(return_value="py-saved")) as py_mock:
+            result = await _dispatch("save_memory", {"key": "k", "value": "v"})
+            go_mock.assert_called_once_with(USER_ID, "k", "v", "general")
+            py_mock.assert_not_called()
+            assert result == "go-saved"
+
+
+@pytest.mark.asyncio
+async def test_dispatch_memory_go_fallback(monkeypatch):
+    monkeypatch.setenv("GO_SERVICES_ENABLED", "true")
+    monkeypatch.setenv("GO_MEMORY_ENABLED", "true")
+    with patch("agent.tool_registry.recall_memory_via_go", new=AsyncMock(side_effect=RuntimeError("down"))):
+        with patch("agent.tool_registry.recall_memory", new=AsyncMock(return_value="py-recall")) as py_mock:
+            result = await _dispatch("recall_memory", {"query": "color"})
+            py_mock.assert_called_once_with(USER_ID, "color")
+            assert result == "py-recall"
 
 
 @pytest.mark.asyncio

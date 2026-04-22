@@ -10,7 +10,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/tasks",
 ]
 
-CREDENTIALS_DIR = Path(__file__).parent.parent / "credentials"
+CREDENTIALS_DIR = Path(__file__).parent.parent.parent / "credentials"
 CLIENT_SECRETS_FILE = CREDENTIALS_DIR / "credentials.json"
 TOKEN_FILE = CREDENTIALS_DIR / "google_token.json"
 
